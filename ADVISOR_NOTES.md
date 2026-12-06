@@ -7,7 +7,10 @@
 | 2 | Assumed rotation = portrait ring view, landscape big-digit view | Accepted ("Yes, go for it") | Accepts a concrete recommendation with one clear assumption; did not need the alternatives |
 | 3 | Mockup before committing to a stack | Accepted | Wants to see the look before deciding on tech |
 
+| 4 | Next: scaffold Expo with rotation-only screen | Did not answer; added requirements instead (voice memo notification, Pixel 10 OLED/always-on) | Thinks in terms of features and daily use on own device. Platform is Android-only, which changes recommendation 1 |
+
 ## Patterns so far
+- Adds requirements before committing to build. Wants the product shaped first.
 - Fast to confirm when the recommendation is specific and low-risk.
 - Asked for visuals early, so design feel matters to you alongside platform choice.
 
