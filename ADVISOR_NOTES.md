@@ -1,0 +1,16 @@
+# Working notes: decisions and what they tell me
+
+## Decision log
+| # | My recommendation | Your response | Signal |
+|---|---|---|---|
+| 1 | Expo React Native over PWA or native Android | Pending | - |
+| 2 | Assumed rotation = portrait ring view, landscape big-digit view | Accepted ("Yes, go for it") | Accepts a concrete recommendation with one clear assumption; did not need the alternatives |
+| 3 | Mockup before committing to a stack | Accepted | Wants to see the look before deciding on tech |
+
+## Patterns so far
+- Fast to confirm when the recommendation is specific and low-risk.
+- Asked for visuals early, so design feel matters to you alongside platform choice.
+
+## Check-in calibration
+- Check in less on: visual direction defaults, scaffolding choices that are easy to reverse.
+- Check in more on: platform choice, anything that locks the stack, what rotation should do.
