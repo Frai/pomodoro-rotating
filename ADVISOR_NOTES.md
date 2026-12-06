@@ -9,6 +9,8 @@
 
 | 4 | Next: scaffold Expo with rotation-only screen | Did not answer; added requirements instead (voice memo notification, Pixel 10 OLED/always-on) | Thinks in terms of features and daily use on own device. Platform is Android-only, which changes recommendation 1 |
 
+| 5 | Switch to native Android (Kotlin, Compose) since Pixel-only; add ambient and notification screens to mockup | Accepted ("Yes") | Accepts a platform change when the reasoning is tied to their own device and requirements. Pending: iOS is not wanted, voice memo = spoken clip at phase end (assumed, not explicitly confirmed) |
+
 ## Patterns so far
 - Adds requirements before committing to build. Wants the product shaped first.
 - Fast to confirm when the recommendation is specific and low-risk.
