@@ -9,6 +9,7 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.net.Uri
+import android.os.Build
 import app.pomodoro.core.Phase
 import app.pomodoro.core.alertSlotFor
 import app.pomodoro.core.TimerState
@@ -121,6 +122,18 @@ class TimerNotifier(
                 else action("Resume", TimerActionReceiver.ACTION_START, REQUEST_RESUME),
             )
             .addAction(action("Skip", TimerActionReceiver.ACTION_SKIP, REQUEST_SKIP))
+
+        // Android 16 "Live updates": ask for the status-bar chip and lock-screen
+        // placement. The chip shows the chronometer below as a live countdown.
+        // This is only a request; the system decides, and the user can switch it off
+        // per app. Older versions ignore it.
+        if (Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            builder.setRequestPromotedOngoing(true)
+            if (!state.running) {
+                // Paused has no countdown to show, so the chip gets a word instead.
+                builder.setShortCriticalText("Paused")
+            }
+        }
 
         val countdownMs = notice.countdownMs
         if (countdownMs != null) {
