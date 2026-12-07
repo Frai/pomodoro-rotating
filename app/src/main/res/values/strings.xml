@@ -2,4 +2,6 @@
 <resources>
     <string name="channel_timer_name">Timer</string>
     <string name="channel_timer_description">Shows the running countdown on the lock screen.</string>
+    <string name="channel_phase_end_name">Phase end</string>
+    <string name="channel_phase_end_description">Alerts you when a focus session or break ends.</string>
 </resources>

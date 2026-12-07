@@ -4,6 +4,15 @@
     <!-- Lock-screen countdown. Requested the first time the timer is started. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!--
+        Ends of focus sessions and breaks must fire on time with the screen off.
+        Granted automatically to alarm and timer apps; there is no prompt.
+    -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
+    <!-- Alarms are cleared at reboot; this lets a running timer bring its alarm back. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:name=".PomodoroApp"
         android:allowBackup="false"
@@ -26,6 +35,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Not exported: only this app's own alarm and notification button reach it. -->
+        <receiver
+            android:name=".TimerActionReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
