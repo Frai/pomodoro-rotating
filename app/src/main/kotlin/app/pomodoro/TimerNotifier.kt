@@ -8,7 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
-import android.provider.Settings
+import android.net.Uri
 import app.pomodoro.core.Phase
 import app.pomodoro.core.TimerState
 import app.pomodoro.core.ongoingNotice
@@ -38,27 +38,42 @@ class TimerNotifier(
                 setShowBadge(false)
             },
         )
+        // An early build used one shared alert channel; a channel's sound cannot be
+        // changed after creation, so the alerts now have a channel each.
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_PHASE_END)
         manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_PHASE_END,
-                context.getString(R.string.channel_phase_end_name),
-                NotificationManager.IMPORTANCE_HIGH,
-            ).apply {
-                description = context.getString(R.string.channel_phase_end_description)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-                enableVibration(true)
-                // Played as an alarm so that Do Not Disturb's "alarms" exception lets it
-                // through: a focus session often runs with Do Not Disturb on.
-                setSound(
-                    Settings.System.DEFAULT_NOTIFICATION_URI,
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-            },
+            alertChannel(
+                id = CHANNEL_FOCUS_END,
+                nameRes = R.string.channel_focus_end_name,
+                descriptionRes = R.string.channel_focus_end_description,
+                soundRes = R.raw.focus_done,
+            ),
+        )
+        manager.createNotificationChannel(
+            alertChannel(
+                id = CHANNEL_BREAK_END,
+                nameRes = R.string.channel_break_end_name,
+                descriptionRes = R.string.channel_break_end_description,
+                soundRes = R.raw.break_over,
+            ),
         )
     }
+
+    private fun alertChannel(id: String, nameRes: Int, descriptionRes: Int, soundRes: Int) =
+        NotificationChannel(id, context.getString(nameRes), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = context.getString(descriptionRes)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            enableVibration(true)
+            // Played as an alarm so that Do Not Disturb's "alarms" exception lets it
+            // through: a focus session often runs with Do Not Disturb on.
+            setSound(
+                Uri.parse("android.resource://${context.packageName}/$soundRes"),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+        }
 
     /** Re-posts from the current state, e.g. right after notification permission is granted. */
     fun refresh() = update(repository.state.value)
@@ -114,7 +129,8 @@ class TimerNotifier(
             ),
         ).build()
 
-        val alert = Notification.Builder(context, CHANNEL_PHASE_END)
+        val channel = if (completed == Phase.FOCUS) CHANNEL_FOCUS_END else CHANNEL_BREAK_END
+        val alert = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setColor(accent(state.phase))
             .setContentTitle(notice.title)
@@ -145,7 +161,9 @@ class TimerNotifier(
 
     private companion object {
         const val CHANNEL_TIMER = "timer"
-        const val CHANNEL_PHASE_END = "phase_end"
+        const val CHANNEL_FOCUS_END = "focus_end"
+        const val CHANNEL_BREAK_END = "break_end"
+        const val LEGACY_CHANNEL_PHASE_END = "phase_end"
         const val ID_ONGOING = 1
         const val ID_PHASE_END = 2
         const val REQUEST_OPEN_APP = 1
