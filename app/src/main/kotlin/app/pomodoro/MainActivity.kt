@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
                 onToggle = ::onToggle,
                 onSkip = viewModel::onSkip,
                 onReset = viewModel::onReset,
+                onConfigChange = viewModel::onConfigChange,
             )
         }
     }

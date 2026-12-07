@@ -2,12 +2,17 @@ package app.pomodoro
 
 import android.content.Context
 import android.os.SystemClock
+import app.pomodoro.core.ConfigCodec
 import app.pomodoro.core.Phase
 import app.pomodoro.core.PomodoroTimer
 import app.pomodoro.core.SnapshotCodec
+import app.pomodoro.core.TimerConfig
 import app.pomodoro.core.TimerState
+import app.pomodoro.core.canEditConfig
+import app.pomodoro.core.isValid
 import app.pomodoro.core.restore
 import app.pomodoro.core.snapshot
+import app.pomodoro.core.stateAfterConfigChange
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,8 +32,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * All changes happen on the main thread (screen, broadcast receivers), and the
  * mutators are synchronized as a precaution.
  */
-class TimerRepository(context: Context, val timer: PomodoroTimer = PomodoroTimer()) {
+class TimerRepository(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    /** Replaced as a whole when the settings change; always read it fresh, never cache it. */
+    @Volatile
+    var timer: PomodoroTimer = PomodoroTimer(ConfigCodec.decode(prefs.getString(KEY_CONFIG, null)) ?: TimerConfig())
+        private set
 
     // Set by load() when the saved timer ran out while this process did not exist.
     private var pendingCompletion: Phase? = null
@@ -48,10 +58,30 @@ class TimerRepository(context: Context, val timer: PomodoroTimer = PomodoroTimer
     /** Monotonic clock: unaffected by the user changing the date or time zone. */
     fun nowMs(): Long = SystemClock.elapsedRealtime()
 
-    fun start() = update(timer::start)
-    fun toggle() = update(timer::toggle)
-    fun skip() = update(timer::skip)
-    fun reset() = update(timer::reset)
+    fun start() = update { state, nowMs -> timer.start(state, nowMs) }
+    fun toggle() = update { state, nowMs -> timer.toggle(state, nowMs) }
+    fun skip() = update { state, nowMs -> timer.skip(state, nowMs) }
+    fun reset() = update { state, nowMs -> timer.reset(state, nowMs) }
+
+    /**
+     * Applies new timer lengths. Refused (returns false) while a phase is running
+     * or half done, or if the values are outside the allowed limits. On success
+     * the idle phase restarts at its new length, and the settings are saved.
+     */
+    @Synchronized
+    fun updateConfig(newConfig: TimerConfig): Boolean {
+        val current = _state.value
+        if (!timer.canEditConfig(current) || !newConfig.isValid()) return false
+        if (newConfig == timer.config) return true
+
+        val newTimer = PomodoroTimer(newConfig)
+        val fresh = timer.stateAfterConfigChange(current, newTimer)
+        timer = newTimer
+        prefs.edit().putString(KEY_CONFIG, ConfigCodec.encode(newConfig)).apply()
+        _state.value = fresh
+        save(fresh, nowMs())
+        return true
+    }
 
     /** Moves a finished phase on to the next one. Safe to call at any time. */
     fun refresh() = update { state, _ -> state }
@@ -99,5 +129,6 @@ class TimerRepository(context: Context, val timer: PomodoroTimer = PomodoroTimer
     private companion object {
         const val PREFS_NAME = "timer"
         const val KEY_STATE = "state"
+        const val KEY_CONFIG = "config"
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -107,7 +108,7 @@ fun SessionDots(current: Int, total: Int, onBreak: Boolean, accent: Color, modif
     }
 }
 
-enum class Glyph { Play, Pause, Skip, Reset }
+enum class Glyph { Play, Pause, Skip, Reset, Sliders, Minus, Plus }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, tint: Color, size: Dp, modifier: Modifier = Modifier) {
@@ -153,6 +154,19 @@ fun GlyphIcon(glyph: Glyph, tint: Color, size: Dp, modifier: Modifier = Modifier
                 drawLine(tint, Offset(4f * u, 4f * u), Offset(4f * u, 9f * u), strokeWidth = 2f * u, cap = StrokeCap.Round)
                 drawLine(tint, Offset(4f * u, 9f * u), Offset(9f * u, 9f * u), strokeWidth = 2f * u, cap = StrokeCap.Round)
             }
+            Glyph.Sliders -> {
+                // Three tracks, each with a knob at a different position.
+                for ((y, knobX) in listOf(6f to 8f, 12f to 16f, 18f to 11f)) {
+                    drawLine(tint, Offset(4f * u, y * u), Offset(20f * u, y * u), strokeWidth = 2f * u, cap = StrokeCap.Round)
+                    drawCircle(tint, radius = 3f * u, center = Offset(knobX * u, y * u))
+                }
+            }
+            Glyph.Minus ->
+                drawLine(tint, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+            Glyph.Plus -> {
+                drawLine(tint, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+                drawLine(tint, Offset(12f * u, 5f * u), Offset(12f * u, 19f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)
+            }
         }
     }
 }
@@ -166,14 +180,16 @@ fun RoundButton(
     tint: Color,
     iconSize: Dp,
     onClick: () -> Unit,
+    enabled: Boolean = true,
 ) {
     Box(
         Modifier
             .size(size)
+            .alpha(if (enabled) 1f else 0.35f)
             .clip(CircleShape)
             .background(fill)
             .semantics { contentDescription = description }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         GlyphIcon(glyph, tint, iconSize)

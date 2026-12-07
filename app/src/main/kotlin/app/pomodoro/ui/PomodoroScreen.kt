@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -29,6 +30,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.pomodoro.TimerUi
 import app.pomodoro.core.Phase
+import app.pomodoro.core.TimerConfig
 
 /** Same on-screen size whatever the user's system font scale: the clock is a fixed layout element. */
 @Composable
@@ -68,6 +73,7 @@ fun PomodoroScreen(
     onToggle: () -> Unit,
     onSkip: () -> Unit,
     onReset: () -> Unit,
+    onConfigChange: (TimerConfig) -> Unit,
 ) {
     val focus = ui.phase == Phase.FOCUS
     val accent by animateColorAsState(if (focus) Palette.FocusAccent else Palette.BreakAccent, tween(600), label = "accent")
@@ -76,6 +82,18 @@ fun PomodoroScreen(
     val progress by animateFloatAsState(ui.progress, tween(300, easing = LinearEasing), label = "progress")
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    var showSettings by remember { mutableStateOf(false) }
+    // Settings can only change while a fresh phase waits to start; offer them only then.
+    val openSettings: (() -> Unit)? = if (ui.canEditSettings) ({ showSettings = true }) else null
+    if (showSettings && ui.canEditSettings) {
+        SettingsDialog(
+            config = ui.config,
+            accent = accent,
+            onChange = onConfigChange,
+            onDismiss = { showSettings = false },
+        )
+    }
 
     Box(
         Modifier
@@ -98,9 +116,9 @@ fun PomodoroScreen(
             label = "orientation",
         ) { isLandscape ->
             if (isLandscape) {
-                LandscapeContent(ui, accent, progress, onToggle, onSkip, onReset)
+                LandscapeContent(ui, accent, progress, onToggle, onSkip, onReset, openSettings)
             } else {
-                PortraitContent(ui, accent, progress, onToggle, onSkip, onReset)
+                PortraitContent(ui, accent, progress, onToggle, onSkip, onReset, openSettings)
             }
         }
     }
@@ -114,6 +132,7 @@ internal fun PortraitContent(
     onToggle: () -> Unit,
     onSkip: () -> Unit,
     onReset: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
 ) {
     Column(
         Modifier
@@ -122,10 +141,18 @@ internal fun PortraitContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        BasicText(
-            ui.phaseLabel(),
-            style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
-        )
+        // Fixed height, so the ring does not shift when the settings button comes and goes.
+        Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+            BasicText(
+                ui.phaseLabel(),
+                style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
+            )
+            if (onOpenSettings != null) {
+                Box(Modifier.align(Alignment.CenterEnd)) {
+                    RoundButton(Glyph.Sliders, "Timer settings", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenSettings)
+                }
+            }
+        }
 
         Box(
             Modifier
@@ -187,6 +214,7 @@ internal fun LandscapeContent(
     onToggle: () -> Unit,
     onSkip: () -> Unit,
     onReset: () -> Unit,
+    onOpenSettings: (() -> Unit)?,
 ) {
     Row(
         Modifier
@@ -242,6 +270,12 @@ internal fun LandscapeContent(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Fixed size, so the dots do not shift when the settings button comes and goes.
+                Box(Modifier.size(48.dp)) {
+                    if (onOpenSettings != null) {
+                        RoundButton(Glyph.Sliders, "Timer settings", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenSettings)
+                    }
+                }
                 SessionDots(ui.session, ui.sessions, ui.phase != Phase.FOCUS, accent)
                 BasicText("Session ${ui.session} of ${ui.sessions}", style = TextStyle(color = Palette.Muted, fontSize = 13.sp))
             }
@@ -272,14 +306,16 @@ private val previewUi = TimerUi(
     remainingSeconds = 15 * 60 + 12,
     totalMinutes = 25,
     progress = 0.39f,
-    running = true,
+    running = false,
+    config = TimerConfig(),
+    canEditSettings = true,
 )
 
 @Preview(name = "Portrait", widthDp = 411, heightDp = 923, showBackground = true, backgroundColor = 0xFF000000)
 @Composable
 private fun PortraitPreview() {
     Box(Modifier.background(Palette.FocusBase)) {
-        PortraitContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {})
+        PortraitContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {}, {})
     }
 }
 
@@ -287,6 +323,6 @@ private fun PortraitPreview() {
 @Composable
 private fun LandscapePreview() {
     Box(Modifier.background(Palette.FocusBase)) {
-        LandscapeContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {})
+        LandscapeContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {}, {})
     }
 }

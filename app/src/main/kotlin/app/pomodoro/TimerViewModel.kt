@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pomodoro.core.Phase
+import app.pomodoro.core.TimerConfig
+import app.pomodoro.core.canEditConfig
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,9 @@ data class TimerUi(
     val totalMinutes: Int,
     val progress: Float,
     val running: Boolean,
+    val config: TimerConfig,
+    /** True while a fresh phase waits to be started: the only time settings may change. */
+    val canEditSettings: Boolean,
 )
 
 /**
@@ -44,6 +49,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     fun onToggle() = act(repository::toggle)
     fun onSkip() = act(repository::skip)
     fun onReset() = act(repository::reset)
+    fun onConfigChange(config: TimerConfig) = act { repository.updateConfig(config) }
 
     private fun act(change: () -> Unit) {
         change()
@@ -63,6 +69,8 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             totalMinutes = (timer.config.durationMs(state.phase) / 60_000L).toInt(),
             progress = timer.progress(state, nowMs),
             running = state.running,
+            config = timer.config,
+            canEditSettings = timer.canEditConfig(state),
         )
     }
 
