@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application
+        android:name=".PomodoroApp"
         android:allowBackup="false"
         android:label="Pomodoro"
         android:theme="@style/Theme.Pomodoro">
