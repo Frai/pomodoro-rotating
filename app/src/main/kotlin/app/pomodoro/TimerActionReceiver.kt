@@ -9,8 +9,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
 /**
- * Handles the alarm at the end of a phase and the Start button on the phase-end
- * notification. Not exported: only this app's own pending intents can reach it.
+ * Handles the alarm at the end of a phase and the buttons on the notifications
+ * (Start, Pause, Skip). Not exported: only this app's own pending intents can reach it.
  * Unknown actions are ignored.
  */
 class TimerActionReceiver : BroadcastReceiver() {
@@ -32,12 +32,16 @@ class TimerActionReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_START -> app.repository.start()
+            ACTION_PAUSE -> app.repository.pause()
+            ACTION_SKIP -> app.repository.skip()
         }
     }
 
     companion object {
         const val ACTION_PHASE_END = "app.pomodoro.action.PHASE_END"
         const val ACTION_START = "app.pomodoro.action.START"
+        const val ACTION_PAUSE = "app.pomodoro.action.PAUSE"
+        const val ACTION_SKIP = "app.pomodoro.action.SKIP"
 
         /** A broadcast may run about ten seconds; a clip is at most eight. */
         private const val HOLD_FOR_CLIP_MS = 9_000L

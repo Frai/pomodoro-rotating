@@ -115,6 +115,12 @@ class TimerNotifier(
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openAppIntent())
+            // Pause or Resume depending on state, and Skip; no need to unlock or open the app.
+            .addAction(
+                if (state.running) action("Pause", TimerActionReceiver.ACTION_PAUSE, REQUEST_PAUSE)
+                else action("Resume", TimerActionReceiver.ACTION_START, REQUEST_RESUME),
+            )
+            .addAction(action("Skip", TimerActionReceiver.ACTION_SKIP, REQUEST_SKIP))
 
         val countdownMs = notice.countdownMs
         if (countdownMs != null) {
@@ -135,16 +141,7 @@ class TimerNotifier(
     fun postPhaseEnd(completed: Phase, state: TimerState) {
         val notice = repository.timer.phaseEndNotice(completed, state)
 
-        val start = Notification.Action.Builder(
-            Icon.createWithResource(context, R.drawable.ic_stat_timer),
-            notice.actionLabel,
-            PendingIntent.getBroadcast(
-                context,
-                REQUEST_START,
-                Intent(context, TimerActionReceiver::class.java).setAction(TimerActionReceiver.ACTION_START),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            ),
-        ).build()
+        val start = action(notice.actionLabel, TimerActionReceiver.ACTION_START, REQUEST_START)
 
         val channel = when {
             clips.has(alertSlotFor(completed)) -> CHANNEL_QUIET_END
@@ -165,6 +162,19 @@ class TimerNotifier(
 
         manager.notify(ID_PHASE_END, alert)
     }
+
+    /** A button that sends [action] to the app's own non-exported receiver. */
+    private fun action(label: String, action: String, requestCode: Int): Notification.Action =
+        Notification.Action.Builder(
+            Icon.createWithResource(context, R.drawable.ic_stat_timer),
+            label,
+            PendingIntent.getBroadcast(
+                context,
+                requestCode,
+                Intent(context, TimerActionReceiver::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        ).build()
 
     private fun accent(phase: Phase): Int = if (phase == Phase.FOCUS) COLOR_FOCUS else COLOR_BREAK
 
@@ -190,6 +200,9 @@ class TimerNotifier(
         const val ID_PHASE_END = 2
         const val REQUEST_OPEN_APP = 1
         const val REQUEST_START = 3
+        const val REQUEST_PAUSE = 4
+        const val REQUEST_SKIP = 5
+        const val REQUEST_RESUME = 6
         const val COLOR_FOCUS = 0xFFFF6B4A.toInt()
         const val COLOR_BREAK = 0xFF36D1B5.toInt()
     }

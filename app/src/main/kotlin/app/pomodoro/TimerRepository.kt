@@ -59,6 +59,7 @@ class TimerRepository(context: Context) {
     fun nowMs(): Long = SystemClock.elapsedRealtime()
 
     fun start() = update { state, nowMs -> timer.start(state, nowMs) }
+    fun pause() = update { state, nowMs -> timer.pause(state, nowMs) }
     fun toggle() = update { state, nowMs -> timer.toggle(state, nowMs) }
     fun skip() = update { state, nowMs -> timer.skip(state, nowMs) }
     fun reset() = update { state, nowMs -> timer.reset(state, nowMs) }
