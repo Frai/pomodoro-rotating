@@ -1,11 +1,16 @@
 package app.pomodoro
 
+import android.app.Application
+import android.content.Context
 import android.os.SystemClock
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.pomodoro.core.Phase
 import app.pomodoro.core.PomodoroTimer
+import app.pomodoro.core.SnapshotCodec
 import app.pomodoro.core.TimerState
+import app.pomodoro.core.restore
+import app.pomodoro.core.snapshot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,13 +29,15 @@ data class TimerUi(
 )
 
 /**
- * Holds the timer state. State lives in memory only: if Android kills the
- * process the timer is lost. Surviving that is a later step (foreground
- * service plus an exact alarm).
+ * Holds the timer state and saves it to app-private storage on every change, so
+ * a running timer survives Android killing the process. The monotonic clock
+ * restarts on reboot, so the save uses the wall clock (see TimerSnapshot).
  */
-class TimerViewModel : ViewModel() {
+class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private val timer = PomodoroTimer()
-    private var core: TimerState = timer.initial()
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private var core: TimerState = load()
 
     private val _ui = MutableStateFlow(render(now()))
     val ui: StateFlow<TimerUi> = _ui.asStateFlow()
@@ -50,8 +57,24 @@ class TimerViewModel : ViewModel() {
 
     private fun update(transform: (TimerState, Long) -> TimerState) {
         val nowMs = now()
-        core = timer.settle(transform(core, nowMs), nowMs)
+        val next = timer.settle(transform(core, nowMs), nowMs)
+        if (next != core) {
+            core = next
+            save(nowMs)
+        }
         _ui.value = render(nowMs)
+    }
+
+    private fun load(): TimerState {
+        val snapshot = SnapshotCodec.decode(prefs.getString(KEY_STATE, null)) ?: return timer.initial()
+        val nowMs = now()
+        val restored = timer.restore(snapshot, nowMs, wallNow()) ?: return timer.initial()
+        return timer.settle(restored, nowMs)
+    }
+
+    private fun save(nowMs: Long) {
+        val text = SnapshotCodec.encode(timer.snapshot(core, nowMs, wallNow()))
+        prefs.edit().putString(KEY_STATE, text).apply()
     }
 
     private fun render(nowMs: Long): TimerUi {
@@ -68,8 +91,11 @@ class TimerViewModel : ViewModel() {
     }
 
     private fun now(): Long = SystemClock.elapsedRealtime()
+    private fun wallNow(): Long = System.currentTimeMillis()
 
     private companion object {
         const val TICK_MS = 250L
+        const val PREFS_NAME = "timer"
+        const val KEY_STATE = "state"
     }
 }
