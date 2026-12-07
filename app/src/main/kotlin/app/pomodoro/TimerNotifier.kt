@@ -10,6 +10,7 @@ import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.net.Uri
 import app.pomodoro.core.Phase
+import app.pomodoro.core.alertSlotFor
 import app.pomodoro.core.TimerState
 import app.pomodoro.core.ongoingNotice
 import app.pomodoro.core.phaseEndNotice
@@ -23,6 +24,7 @@ import app.pomodoro.core.phaseEndNotice
 class TimerNotifier(
     private val context: Context,
     private val repository: TimerRepository,
+    private val clips: ClipStore,
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -56,6 +58,21 @@ class TimerNotifier(
                 descriptionRes = R.string.channel_break_end_description,
                 soundRes = R.raw.break_over,
             ),
+        )
+        // Used when the user recorded their own clip: the app plays it itself (a
+        // channel cannot play a file from private storage), so the notification
+        // only vibrates.
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_QUIET_END,
+                context.getString(R.string.channel_quiet_end_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.channel_quiet_end_description)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(true)
+                setSound(null, null)
+            },
         )
     }
 
@@ -129,7 +146,11 @@ class TimerNotifier(
             ),
         ).build()
 
-        val channel = if (completed == Phase.FOCUS) CHANNEL_FOCUS_END else CHANNEL_BREAK_END
+        val channel = when {
+            clips.has(alertSlotFor(completed)) -> CHANNEL_QUIET_END
+            completed == Phase.FOCUS -> CHANNEL_FOCUS_END
+            else -> CHANNEL_BREAK_END
+        }
         val alert = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setColor(accent(state.phase))
@@ -163,6 +184,7 @@ class TimerNotifier(
         const val CHANNEL_TIMER = "timer"
         const val CHANNEL_FOCUS_END = "focus_end"
         const val CHANNEL_BREAK_END = "break_end"
+        const val CHANNEL_QUIET_END = "quiet_end"
         const val LEGACY_CHANNEL_PHASE_END = "phase_end"
         const val ID_ONGOING = 1
         const val ID_PHASE_END = 2

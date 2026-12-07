@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.pomodoro.ClipState
+import app.pomodoro.core.AlertSlot
 import app.pomodoro.core.ConfigLimits
 import app.pomodoro.core.Presets
 import app.pomodoro.core.TimerConfig
@@ -40,6 +42,15 @@ import app.pomodoro.core.timerConfigOfMinutes
 
 private val SheetFill = Color(0xFF1E1B22)
 
+/** What the settings dialog can do with the user's own recordings. */
+class ClipActions(
+    val onRecord: (AlertSlot) -> Unit,
+    val onStopRecording: () -> Unit,
+    val onPlay: (AlertSlot) -> Unit,
+    val onStopPlayback: () -> Unit,
+    val onDelete: (AlertSlot) -> Unit,
+)
+
 /**
  * Timer lengths. Every tap applies at once; the repository only accepts changes
  * while a fresh phase waits to start, and the screen closes this dialog if that
@@ -49,6 +60,8 @@ private val SheetFill = Color(0xFF1E1B22)
 fun SettingsDialog(
     config: TimerConfig,
     accent: Color,
+    clips: ClipState,
+    clipActions: ClipActions,
     onChange: (TimerConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -63,7 +76,13 @@ fun SettingsDialog(
 
     val maxHeight = (LocalConfiguration.current.screenHeightDp - 48).dp
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    fun close() {
+        clipActions.onStopRecording()
+        clipActions.onStopPlayback()
+        onDismiss()
+    }
+
+    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier
                 .padding(horizontal = 16.dp)
@@ -121,18 +140,81 @@ fun SettingsDialog(
                 style = TextStyle(color = Palette.Muted, fontSize = 12.sp),
             )
 
+            BasicText("Alert voice", style = TextStyle(color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
+            ClipRow("When focus ends", AlertSlot.FOCUS_END, clips, clipActions, accent)
+            ClipRow("When a break ends", AlertSlot.BREAK_END, clips, clipActions, accent)
+            BasicText(
+                clips.problem ?: "Up to 8 seconds, played as an alarm. Stays on this phone.",
+                style = TextStyle(color = Palette.Muted, fontSize = 12.sp),
+            )
+
             Box(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(24.dp))
                     .background(accent)
-                    .clickable(role = Role.Button, onClick = onDismiss),
+                    .clickable(role = Role.Button, onClick = ::close),
                 contentAlignment = Alignment.Center,
             ) {
                 BasicText("Done", style = TextStyle(color = Palette.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
             }
         }
+    }
+}
+
+@Composable
+private fun ClipRow(label: String, slot: AlertSlot, clips: ClipState, actions: ClipActions, accent: Color) {
+    val recordingThis = clips.recording == slot
+    val busyElsewhere = clips.recording != null && !recordingThis
+    val saved = slot in clips.saved
+    val status = when {
+        recordingThis -> "Recording..."
+        saved -> "Your recording"
+        else -> "Spoken default"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 15.sp))
+            BasicText(status, style = TextStyle(color = if (recordingThis) accent else Palette.Muted, fontSize = 13.sp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (recordingThis) {
+                ActionPill("Stop", true, actions.onStopRecording)
+            } else {
+                ActionPill("Record", !busyElsewhere) { actions.onRecord(slot) }
+            }
+            if (saved && !recordingThis) {
+                if (clips.playing == slot) {
+                    ActionPill("Stop", true, actions.onStopPlayback)
+                } else {
+                    ActionPill("Play", !busyElsewhere) { actions.onPlay(slot) }
+                }
+                ActionPill("Use default", !busyElsewhere) { actions.onDelete(slot) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(Palette.ButtonFill)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            label,
+            style = TextStyle(
+                color = if (enabled) Palette.Text else Palette.Muted,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+        )
     }
 }
 

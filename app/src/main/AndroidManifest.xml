@@ -10,6 +10,12 @@
     -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
+    <!--
+        Recording your own phase-end clip. Asked only when you tap Record. Clips
+        stay in the app's private storage and are never uploaded.
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Alarms are cleared at reboot; this lets a running timer bring its alarm back. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 

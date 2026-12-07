@@ -51,6 +51,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.pomodoro.ClipState
 import app.pomodoro.TimerUi
 import app.pomodoro.core.Phase
 import app.pomodoro.core.TimerConfig
@@ -70,6 +71,8 @@ private fun TimerUi.clock(): String = "%02d:%02d".format(remainingSeconds / 60, 
 @Composable
 fun PomodoroScreen(
     ui: TimerUi,
+    clips: ClipState,
+    clipActions: ClipActions,
     onToggle: () -> Unit,
     onSkip: () -> Unit,
     onReset: () -> Unit,
@@ -90,6 +93,8 @@ fun PomodoroScreen(
         SettingsDialog(
             config = ui.config,
             accent = accent,
+            clips = clips,
+            clipActions = clipActions,
             onChange = onConfigChange,
             onDismiss = { showSettings = false },
         )
