@@ -17,16 +17,27 @@ for n in focus_done break_over; do
 done
 ```
 
+## What plays at the end of a phase
+
+In order of preference:
+
+1. The user's own recording for that alert, if there is one.
+2. A random line spoken by the phone's own text-to-speech voice (on a Pixel this
+   is Google's neural voice, offline). The lines live in
+   `timer-core/.../AlertMessages.kt`, ten per alert, and the same line never
+   comes twice in a row. They are original, in a blunt no-excuses tone.
+3. The bundled eSpeak clip, only if the phone has no usable English voice.
+
 ## Who plays the sound
 
-The app plays the alert itself (the user's recording if there is one, else the
-bundled clip), not the notification channel. Reasons:
+The app plays the alert itself, not the notification channel. Reasons:
 
 - A channel's sound is fixed at creation, cannot be a file in private storage,
-  and Android keeps alarm-stream sounds on the phone speaker.
-- With a Bluetooth speaker or headset connected the clip plays as media, routed
+  cannot be a spoken random line, and Android keeps alarm-stream sounds on the
+  phone speaker.
+- With a Bluetooth speaker or headset connected the alert plays as media, routed
   to the Bluetooth device. Without one it plays as an alarm on the phone speaker,
   so Do Not Disturb's "alarms" exception lets it through.
 
 The alert notification still appears (channel `quiet_end`, vibrates). When a
-user switches an alert off it posts on `silent_end` and no clip plays.
+user switches an alert off it posts on `silent_end` and nothing is spoken.

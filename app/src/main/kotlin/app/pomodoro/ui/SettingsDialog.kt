@@ -159,7 +159,7 @@ fun SettingsDialog(
             ClipRow("When focus ends", AlertSlot.FOCUS_END, clips, clipActions, accent)
             ClipRow("When a break ends", AlertSlot.BREAK_END, clips, clipActions, accent)
             BasicText(
-                clips.problem ?: "Recordings are up to 8 seconds and stay on this phone. Plays through Bluetooth when connected, else the phone speaker.",
+                clips.problem ?: "Without a recording, the phone speaks a random line each time. Recordings are up to 8 seconds and stay on this phone. Plays through Bluetooth when connected, else the phone speaker.",
                 style = TextStyle(color = Palette.Muted, fontSize = 12.sp),
             )
 
@@ -225,8 +225,9 @@ private fun ClipRow(label: String, slot: AlertSlot, clips: ClipState, actions: C
     val status = when {
         !enabled -> "Off"
         recordingThis -> "Recording..."
+        clips.playing == slot && clips.spoken != null -> "\"${clips.spoken}\""
         saved -> "Your recording"
-        else -> "Spoken default"
+        else -> "Phone voice, random lines"
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(

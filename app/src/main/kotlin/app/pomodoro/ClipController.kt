@@ -7,12 +7,20 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.MediaRecorder
+import android.os.Handler
+import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import app.pomodoro.core.AlertSlot
+import app.pomodoro.core.alertMessages
+import app.pomodoro.core.pickMessageIndex
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import kotlin.random.Random
 
 data class ClipState(
     val saved: Set<AlertSlot> = emptySet(),
@@ -20,15 +28,19 @@ data class ClipState(
     val muted: Set<AlertSlot> = emptySet(),
     val recording: AlertSlot? = null,
     val playing: AlertSlot? = null,
+    /** The line being spoken right now, when the phone's voice is speaking. */
+    val spoken: String? = null,
     /** One-line reason the last record or play attempt failed; cleared by the next attempt. */
     val problem: String? = null,
 )
 
 /**
- * Records and plays the user's own alert clips. Main thread only.
+ * Records the user's own alert clips and plays alerts. Main thread only.
  *
- * Playback uses the alarm stream, like the bundled alerts, so Do Not Disturb's
- * alarm exception applies and the alarm volume is what the user hears.
+ * What plays for an alert, in order: the user's recording; else a random line
+ * spoken by the phone's own text-to-speech voice; else, if that voice is missing,
+ * the bundled clip. Over Bluetooth it plays as media, otherwise as an alarm (so
+ * Do Not Disturb's alarm exception applies).
  */
 class ClipController(
     private val context: Context,
@@ -41,6 +53,18 @@ class ClipController(
     private var recorder: MediaRecorder? = null
     private var player: MediaPlayer? = null
     private var focusRequest: AudioFocusRequest? = null
+
+    private enum class Voice { NOT_STARTED, STARTING, READY, UNAVAILABLE }
+
+    private val main = Handler(Looper.getMainLooper())
+    private val random = Random.Default
+    private val lastMessage = mutableMapOf<AlertSlot, Int>()
+    private var tts: TextToSpeech? = null
+    private var voice = Voice.NOT_STARTED
+    private var slotWaitingForVoice: AlertSlot? = null
+    private var speechId: String? = null
+    private var speechCount = 0
+    private val speechTimeout = Runnable { stopPlayback() }
 
     init {
         store.prepareDir()
@@ -126,17 +150,26 @@ class ClipController(
     }
 
     /**
-     * Plays the alert for [slot]: the user's recording if there is one, else the
-     * bundled spoken clip. Does nothing while a recording is in progress.
+     * Plays the alert for [slot]: the user's recording if there is one, else a random
+     * line in the phone's voice, else the bundled clip. Does nothing while recording.
      */
     fun play(slot: AlertSlot) {
         if (_state.value.recording != null) return
+        stopPlayback()
+        if (has(slot)) {
+            playClip(slot, custom = true)
+        } else if (!speak(slot)) {
+            playClip(slot, custom = false)
+        }
+    }
+
+    private fun playClip(slot: AlertSlot, custom: Boolean) {
         stopPlayback()
         val attributes = attributesForCurrentOutput()
         val next = MediaPlayer()
         try {
             next.setAudioAttributes(attributes)
-            if (has(slot)) {
+            if (custom) {
                 next.setDataSource(store.file(slot).path)
             } else {
                 context.resources.openRawResourceFd(bundledClip(slot)).use {
@@ -162,6 +195,85 @@ class ClipController(
         _state.value = _state.value.copy(playing = slot, problem = null)
     }
 
+    /** Speaks a random line for [slot]. Returns false if the phone has no usable voice. */
+    private fun speak(slot: AlertSlot): Boolean = when (voice) {
+        Voice.UNAVAILABLE -> false
+        Voice.READY -> speakNow(slot)
+        Voice.STARTING -> {
+            slotWaitingForVoice = slot
+            _state.value = _state.value.copy(playing = slot, spoken = null, problem = null)
+            true
+        }
+        Voice.NOT_STARTED -> {
+            voice = Voice.STARTING
+            slotWaitingForVoice = slot
+            _state.value = _state.value.copy(playing = slot, spoken = null, problem = null)
+            tts = TextToSpeech(context) { status -> main.post { onVoiceReady(status) } }
+            true
+        }
+    }
+
+    private fun onVoiceReady(status: Int) {
+        val engine = tts
+        val usable = status == TextToSpeech.SUCCESS && engine != null &&
+            engine.setLanguage(Locale.US) >= TextToSpeech.LANG_AVAILABLE
+        val waiting = slotWaitingForVoice
+        slotWaitingForVoice = null
+        if (!usable || engine == null) {
+            engine?.shutdown()
+            tts = null
+            voice = Voice.UNAVAILABLE
+            if (waiting != null) playClip(waiting, custom = false)
+            return
+        }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String) = Unit
+
+            override fun onDone(utteranceId: String) {
+                main.post { if (utteranceId == speechId) stopPlayback() }
+            }
+
+            @Deprecated("Replaced by onError(String, Int)")
+            override fun onError(utteranceId: String) {
+                main.post { onSpeechFailed(utteranceId) }
+            }
+
+            override fun onError(utteranceId: String, errorCode: Int) {
+                main.post { onSpeechFailed(utteranceId) }
+            }
+        })
+        voice = Voice.READY
+        if (waiting != null && !speakNow(waiting)) playClip(waiting, custom = false)
+    }
+
+    private fun speakNow(slot: AlertSlot): Boolean {
+        val engine = tts ?: return false
+        val lines = alertMessages(slot)
+        val index = pickMessageIndex(lines.size, lastMessage[slot], random)
+        val text = lines[index]
+        val attributes = attributesForCurrentOutput()
+        engine.setAudioAttributes(attributes)
+        val id = "alert-${++speechCount}"
+        requestFocus(attributes)
+        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
+            abandonFocus()
+            return false
+        }
+        lastMessage[slot] = index
+        speechId = id
+        // Safety net: if the voice engine never reports back, do not hold the alert forever.
+        main.postDelayed(speechTimeout, SPEECH_TIMEOUT_MS)
+        _state.value = _state.value.copy(playing = slot, spoken = text, problem = null)
+        return true
+    }
+
+    private fun onSpeechFailed(utteranceId: String) {
+        if (utteranceId != speechId) return
+        val slot = _state.value.playing
+        stopPlayback()
+        if (slot != null) playClip(slot, custom = false)
+    }
+
     private fun bundledClip(slot: AlertSlot): Int = when (slot) {
         AlertSlot.FOCUS_END -> R.raw.focus_done
         AlertSlot.BREAK_END -> R.raw.break_over
@@ -181,6 +293,12 @@ class ClipController(
         if (bluetoothOutput() != null) MediaAttributes else AlertAttributes
 
     fun stopPlayback() {
+        main.removeCallbacks(speechTimeout)
+        slotWaitingForVoice = null
+        if (speechId != null) {
+            speechId = null
+            tts?.stop()
+        }
         player?.let {
             try {
                 it.release()
@@ -190,7 +308,7 @@ class ClipController(
         }
         player = null
         abandonFocus()
-        if (_state.value.playing != null) _state.value = _state.value.copy(playing = null)
+        if (_state.value.playing != null) _state.value = _state.value.copy(playing = null, spoken = null)
     }
 
     /** Releases a recording left running, e.g. when the screen goes away. */
@@ -223,6 +341,9 @@ class ClipController(
     companion object {
         /** Long enough for a sentence; short enough that a forgotten recording stops itself. */
         const val MAX_CLIP_MS = 8_000
+
+        /** Longer than any line takes to say; only reached if the voice engine goes quiet. */
+        private const val SPEECH_TIMEOUT_MS = 12_000L
         private val BLUETOOTH_TYPES = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
             AudioDeviceInfo.TYPE_BLE_HEADSET,

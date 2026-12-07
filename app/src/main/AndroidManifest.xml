@@ -25,6 +25,13 @@
     <!-- Alarms are cleared at reboot; this lets a running timer bring its alarm back. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Lets the app find the phone's text-to-speech engine, which speaks the alerts. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".PomodoroApp"
         android:allowBackup="false"
