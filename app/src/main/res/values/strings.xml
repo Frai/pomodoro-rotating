@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channel_timer_name">Timer</string>
+    <string name="channel_timer_description">Shows the running countdown on the lock screen.</string>
+</resources>
