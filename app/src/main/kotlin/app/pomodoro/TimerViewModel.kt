@@ -24,6 +24,8 @@ data class TimerUi(
     val config: TimerConfig,
     /** True while a fresh phase waits to be started: the only time settings may change. */
     val canEditSettings: Boolean,
+    /** Go to the ambient screen after a while without a touch while the timer runs. */
+    val autoAmbient: Boolean,
 )
 
 /**
@@ -32,6 +34,7 @@ data class TimerUi(
  */
 class TimerViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = (application as PomodoroApp).repository
+    private val settings = (application as PomodoroApp).settings
 
     private val _ui = MutableStateFlow(render())
     val ui: StateFlow<TimerUi> = _ui.asStateFlow()
@@ -50,6 +53,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
     fun onSkip() = act(repository::skip)
     fun onReset() = act(repository::reset)
     fun onConfigChange(config: TimerConfig) = act { repository.updateConfig(config) }
+    fun onAutoAmbientChange(enabled: Boolean) = act { settings.setAutoAmbient(enabled) }
 
     private fun act(change: () -> Unit) {
         change()
@@ -71,6 +75,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
             running = state.running,
             config = timer.config,
             canEditSettings = timer.canEditConfig(state),
+            autoAmbient = settings.autoAmbient.value,
         )
     }
 

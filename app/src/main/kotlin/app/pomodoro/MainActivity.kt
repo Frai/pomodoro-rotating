@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                 onSkip = viewModel::onSkip,
                 onReset = viewModel::onReset,
                 onConfigChange = viewModel::onConfigChange,
+                onAutoAmbientChange = viewModel::onAutoAmbientChange,
             )
         }
     }

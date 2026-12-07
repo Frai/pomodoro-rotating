@@ -7,11 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +66,8 @@ fun SettingsDialog(
     accent: Color,
     clips: ClipState,
     clipActions: ClipActions,
+    autoAmbient: Boolean,
+    onAutoAmbientChange: (Boolean) -> Unit,
     onChange: (TimerConfig) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -140,6 +146,14 @@ fun SettingsDialog(
                 style = TextStyle(color = Palette.Muted, fontSize = 12.sp),
             )
 
+            ToggleRow(
+                label = "Ambient screen when idle",
+                hint = "Dim black screen after 30 s without a touch while running.",
+                checked = autoAmbient,
+                accent = accent,
+                onChange = onAutoAmbientChange,
+            )
+
             BasicText("Alert voice", style = TextStyle(color = Palette.Text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold))
             ClipRow("When focus ends", AlertSlot.FOCUS_END, clips, clipActions, accent)
             ClipRow("When a break ends", AlertSlot.BREAK_END, clips, clipActions, accent)
@@ -159,6 +173,39 @@ fun SettingsDialog(
             ) {
                 BasicText("Done", style = TextStyle(color = Palette.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.SemiBold))
             }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, hint: String, checked: Boolean, accent: Color, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 15.sp))
+            BasicText(hint, style = TextStyle(color = Palette.Muted, fontSize = 12.sp))
+        }
+        Box(
+            Modifier
+                .width(52.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .background(if (checked) accent else Palette.ButtonFill),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+        ) {
+            Box(
+                Modifier
+                    .padding(3.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) Palette.OnAccent else Palette.Muted),
+            )
         }
     }
 }

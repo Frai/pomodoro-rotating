@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,6 +43,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -56,9 +60,13 @@ import app.pomodoro.ClipState
 import app.pomodoro.TimerUi
 import app.pomodoro.core.Phase
 import app.pomodoro.core.TimerConfig
+import kotlinx.coroutines.delay
 
 @Composable
 private fun fixedSp(size: Float): TextUnit = fixedSpOf(size)
+
+/** How long a running timer can go untouched before the ambient screen takes over. */
+private const val AMBIENT_IDLE_MS = 30_000L
 
 private fun TimerUi.phaseLabel(): String = when (phase) {
     Phase.FOCUS -> "FOCUS"
@@ -77,6 +85,7 @@ fun PomodoroScreen(
     onSkip: () -> Unit,
     onReset: () -> Unit,
     onConfigChange: (TimerConfig) -> Unit,
+    onAutoAmbientChange: (Boolean) -> Unit,
 ) {
     val focus = ui.phase == Phase.FOCUS
     val accent by animateColorAsState(if (focus) Palette.FocusAccent else Palette.BreakAccent, tween(600), label = "accent")
@@ -89,6 +98,15 @@ fun PomodoroScreen(
     var showSettings by remember { mutableStateOf(false) }
     var ambient by rememberSaveable { mutableStateOf(false) }
     val openAmbient = { ambient = true }
+
+    // A touch restarts the idle wait. Counting touches (not moves) keeps this cheap.
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ui.running, ui.autoAmbient, ambient, touches) {
+        if (ui.running && ui.autoAmbient && !ambient) {
+            delay(AMBIENT_IDLE_MS)
+            ambient = true
+        }
+    }
     // Settings can only change while a fresh phase waits to start; offer them only then.
     val openSettings: (() -> Unit)? = if (ui.canEditSettings) ({ showSettings = true }) else null
     if (showSettings && ui.canEditSettings) {
@@ -97,6 +115,8 @@ fun PomodoroScreen(
             accent = accent,
             clips = clips,
             clipActions = clipActions,
+            autoAmbient = ui.autoAmbient,
+            onAutoAmbientChange = onAutoAmbientChange,
             onChange = onConfigChange,
             onDismiss = { showSettings = false },
         )
@@ -111,6 +131,14 @@ fun PomodoroScreen(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.changes.any { it.pressed != it.previousPressed }) touches++
+                    }
+                }
+            }
             .drawBehind {
                 drawRect(
                     Brush.radialGradient(
@@ -329,6 +357,7 @@ private val previewUi = TimerUi(
     running = false,
     config = TimerConfig(),
     canEditSettings = true,
+    autoAmbient = true,
 )
 
 @Preview(name = "Portrait", widthDp = 411, heightDp = 923, showBackground = true, backgroundColor = 0xFF000000)

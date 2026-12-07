@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 class PomodoroApp : Application() {
     /** Created on first use, then shared by the screen, notifications and alarms. */
     val repository: TimerRepository by lazy { TimerRepository(this) }
+    val settings: AppSettings by lazy { AppSettings(this) }
     val clipStore: ClipStore by lazy { ClipStore(this) }
     val clips: ClipController by lazy { ClipController(this, clipStore) }
     val notifier: TimerNotifier by lazy { TimerNotifier(this, repository, clipStore) }
