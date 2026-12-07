@@ -16,18 +16,26 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** Same on-screen size whatever the user's system font scale: the clock is a fixed layout element. */
+@Composable
+internal fun fixedSpOf(size: Float): TextUnit = with(LocalDensity.current) { size.dp.toSp() }
 
 object Palette {
     val FocusAccent = Color(0xFFFF6B4A)
@@ -108,7 +116,7 @@ fun SessionDots(current: Int, total: Int, onBreak: Boolean, accent: Color, modif
     }
 }
 
-enum class Glyph { Play, Pause, Skip, Reset, Sliders, Minus, Plus }
+enum class Glyph { Play, Pause, Skip, Reset, Sliders, Minus, Plus, Moon }
 
 @Composable
 fun GlyphIcon(glyph: Glyph, tint: Color, size: Dp, modifier: Modifier = Modifier) {
@@ -160,6 +168,12 @@ fun GlyphIcon(glyph: Glyph, tint: Color, size: Dp, modifier: Modifier = Modifier
                     drawLine(tint, Offset(4f * u, y * u), Offset(20f * u, y * u), strokeWidth = 2f * u, cap = StrokeCap.Round)
                     drawCircle(tint, radius = 3f * u, center = Offset(knobX * u, y * u))
                 }
+            }
+            Glyph.Moon -> {
+                // A crescent: a disc with a smaller, offset disc cut out of it.
+                val disc = Path().apply { addOval(Rect(Offset(4f * u, 4f * u), Size(16f * u, 16f * u))) }
+                val bite = Path().apply { addOval(Rect(Offset(9f * u, 2f * u), Size(14f * u, 14f * u))) }
+                drawPath(Path.combine(PathOperation.Difference, disc, bite), tint)
             }
             Glyph.Minus ->
                 drawLine(tint, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), strokeWidth = 2.4f * u, cap = StrokeCap.Round)

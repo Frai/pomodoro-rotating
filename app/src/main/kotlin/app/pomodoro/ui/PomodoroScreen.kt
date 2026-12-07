@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,9 +57,8 @@ import app.pomodoro.TimerUi
 import app.pomodoro.core.Phase
 import app.pomodoro.core.TimerConfig
 
-/** Same on-screen size whatever the user's system font scale: the clock is a fixed layout element. */
 @Composable
-private fun fixedSp(size: Float): TextUnit = with(LocalDensity.current) { size.dp.toSp() }
+private fun fixedSp(size: Float): TextUnit = fixedSpOf(size)
 
 private fun TimerUi.phaseLabel(): String = when (phase) {
     Phase.FOCUS -> "FOCUS"
@@ -87,6 +87,8 @@ fun PomodoroScreen(
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     var showSettings by remember { mutableStateOf(false) }
+    var ambient by rememberSaveable { mutableStateOf(false) }
+    val openAmbient = { ambient = true }
     // Settings can only change while a fresh phase waits to start; offer them only then.
     val openSettings: (() -> Unit)? = if (ui.canEditSettings) ({ showSettings = true }) else null
     if (showSettings && ui.canEditSettings) {
@@ -98,6 +100,11 @@ fun PomodoroScreen(
             onChange = onConfigChange,
             onDismiss = { showSettings = false },
         )
+    }
+
+    if (ambient) {
+        AmbientScreen(ui, accent, onExit = { ambient = false })
+        return
     }
 
     Box(
@@ -121,9 +128,9 @@ fun PomodoroScreen(
             label = "orientation",
         ) { isLandscape ->
             if (isLandscape) {
-                LandscapeContent(ui, accent, progress, onToggle, onSkip, onReset, openSettings)
+                LandscapeContent(ui, accent, progress, onToggle, onSkip, onReset, openSettings, openAmbient)
             } else {
-                PortraitContent(ui, accent, progress, onToggle, onSkip, onReset, openSettings)
+                PortraitContent(ui, accent, progress, onToggle, onSkip, onReset, openSettings, openAmbient)
             }
         }
     }
@@ -138,6 +145,7 @@ internal fun PortraitContent(
     onSkip: () -> Unit,
     onReset: () -> Unit,
     onOpenSettings: (() -> Unit)?,
+    onOpenAmbient: () -> Unit,
 ) {
     Column(
         Modifier
@@ -152,6 +160,9 @@ internal fun PortraitContent(
                 ui.phaseLabel(),
                 style = TextStyle(color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
             )
+            Box(Modifier.align(Alignment.CenterStart)) {
+                RoundButton(Glyph.Moon, "Ambient mode", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenAmbient)
+            }
             if (onOpenSettings != null) {
                 Box(Modifier.align(Alignment.CenterEnd)) {
                     RoundButton(Glyph.Sliders, "Timer settings", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenSettings)
@@ -220,6 +231,7 @@ internal fun LandscapeContent(
     onSkip: () -> Unit,
     onReset: () -> Unit,
     onOpenSettings: (() -> Unit)?,
+    onOpenAmbient: () -> Unit,
 ) {
     Row(
         Modifier
@@ -276,9 +288,12 @@ internal fun LandscapeContent(
         ) {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Fixed size, so the dots do not shift when the settings button comes and goes.
-                Box(Modifier.size(48.dp)) {
-                    if (onOpenSettings != null) {
-                        RoundButton(Glyph.Sliders, "Timer settings", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenSettings)
+                Row(Modifier.height(48.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RoundButton(Glyph.Moon, "Ambient mode", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenAmbient)
+                    Box(Modifier.size(48.dp)) {
+                        if (onOpenSettings != null) {
+                            RoundButton(Glyph.Sliders, "Timer settings", 48.dp, Palette.ButtonFill, Palette.Text, 22.dp, onOpenSettings)
+                        }
                     }
                 }
                 SessionDots(ui.session, ui.sessions, ui.phase != Phase.FOCUS, accent)
@@ -320,7 +335,7 @@ private val previewUi = TimerUi(
 @Composable
 private fun PortraitPreview() {
     Box(Modifier.background(Palette.FocusBase)) {
-        PortraitContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {}, {})
+        PortraitContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {}, {}, {})
     }
 }
 
@@ -328,6 +343,6 @@ private fun PortraitPreview() {
 @Composable
 private fun LandscapePreview() {
     Box(Modifier.background(Palette.FocusBase)) {
-        LandscapeContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {}, {})
+        LandscapeContent(previewUi, Palette.FocusAccent, previewUi.progress, {}, {}, {}, {}, {})
     }
 }
