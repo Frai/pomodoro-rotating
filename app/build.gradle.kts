@@ -5,7 +5,14 @@ plugins {
 
 android {
     namespace = "app.pomodoro"
-    compileSdk = 36
+    // Current Compose and AndroidX releases require compiling against API 37.1.
+    // This only affects which APIs the compiler can see: targetSdk below decides
+    // runtime behaviour, and minSdk decides which phones can install the app.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "app.pomodoro"
