@@ -2,6 +2,7 @@ package app.pomodoro
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -15,6 +16,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 data class ClipState(
     val saved: Set<AlertSlot> = emptySet(),
+    /** Alerts the user switched off. */
+    val muted: Set<AlertSlot> = emptySet(),
     val recording: AlertSlot? = null,
     val playing: AlertSlot? = null,
     /** One-line reason the last record or play attempt failed; cleared by the next attempt. */
@@ -30,6 +33,7 @@ data class ClipState(
 class ClipController(
     private val context: Context,
     private val store: ClipStore,
+    private val settings: AppSettings,
 ) {
     private val _state = MutableStateFlow(ClipState())
     val state: StateFlow<ClipState> = _state.asStateFlow()
@@ -40,10 +44,22 @@ class ClipController(
 
     init {
         store.prepareDir()
-        _state.value = ClipState(saved = AlertSlot.entries.filter(store::has).toSet())
+        _state.value = ClipState(
+            saved = AlertSlot.entries.filter(store::has).toSet(),
+            muted = AlertSlot.entries.filterNot(settings::isAlertEnabled).toSet(),
+        )
     }
 
     fun has(slot: AlertSlot): Boolean = slot in _state.value.saved
+
+    fun setEnabled(slot: AlertSlot, enabled: Boolean) {
+        settings.setAlertEnabled(slot, enabled)
+        if (!enabled) {
+            if (_state.value.playing == slot) stopPlayback()
+            if (_state.value.recording == slot) stopRecording()
+        }
+        _state.value = _state.value.copy(muted = if (enabled) _state.value.muted - slot else _state.value.muted + slot)
+    }
 
     fun microphoneDenied() {
         _state.value = _state.value.copy(problem = "Allow the microphone to record your own clip.")
@@ -109,15 +125,25 @@ class ClipController(
         _state.value = _state.value.copy(saved = _state.value.saved - slot)
     }
 
-    /** Plays the clip for [slot]. Does nothing if there is none or a recording is in progress. */
+    /**
+     * Plays the alert for [slot]: the user's recording if there is one, else the
+     * bundled spoken clip. Does nothing while a recording is in progress.
+     */
     fun play(slot: AlertSlot) {
-        if (!has(slot) || _state.value.recording != null) return
+        if (_state.value.recording != null) return
         stopPlayback()
-        val attributes = AlertAttributes
+        val attributes = attributesForCurrentOutput()
         val next = MediaPlayer()
         try {
             next.setAudioAttributes(attributes)
-            next.setDataSource(store.file(slot).path)
+            if (has(slot)) {
+                next.setDataSource(store.file(slot).path)
+            } else {
+                context.resources.openRawResourceFd(bundledClip(slot)).use {
+                    next.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+                }
+            }
+            bluetoothOutput()?.let { next.setPreferredDevice(it) }
             next.setOnCompletionListener { stopPlayback() }
             next.setOnErrorListener { _, _, _ ->
                 stopPlayback()
@@ -135,6 +161,24 @@ class ClipController(
         player = next
         _state.value = _state.value.copy(playing = slot, problem = null)
     }
+
+    private fun bundledClip(slot: AlertSlot): Int = when (slot) {
+        AlertSlot.FOCUS_END -> R.raw.focus_done
+        AlertSlot.BREAK_END -> R.raw.break_over
+    }
+
+    /**
+     * A connected Bluetooth speaker or headset, if any. The alarm stream is kept
+     * on the phone's own speaker by Android, so with Bluetooth connected the alert
+     * plays as media instead, which follows the user's audio to Bluetooth.
+     */
+    private fun bluetoothOutput(): AudioDeviceInfo? =
+        context.getSystemService(AudioManager::class.java)
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { it.type in BLUETOOTH_TYPES }
+
+    private fun attributesForCurrentOutput(): AudioAttributes =
+        if (bluetoothOutput() != null) MediaAttributes else AlertAttributes
 
     fun stopPlayback() {
         player?.let {
@@ -179,6 +223,20 @@ class ClipController(
     companion object {
         /** Long enough for a sentence; short enough that a forgotten recording stops itself. */
         const val MAX_CLIP_MS = 8_000
+        private val BLUETOOTH_TYPES = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_HEARING_AID,
+        )
+
+        /** Over Bluetooth: ordinary media, so it follows the music to the speaker. */
+        private val MediaAttributes: AudioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+
+        /** Phone speaker: as an alarm, so Do Not Disturb's alarm exception lets it through. */
         private val AlertAttributes: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)

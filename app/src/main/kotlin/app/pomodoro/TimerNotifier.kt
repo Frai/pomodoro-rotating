@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
-import android.net.Uri
 import android.os.Build
 import app.pomodoro.core.Phase
 import app.pomodoro.core.alertSlotFor
@@ -25,7 +23,7 @@ import app.pomodoro.core.phaseEndNotice
 class TimerNotifier(
     private val context: Context,
     private val repository: TimerRepository,
-    private val clips: ClipStore,
+    private val settings: AppSettings,
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
@@ -41,28 +39,10 @@ class TimerNotifier(
                 setShowBadge(false)
             },
         )
-        // An early build used one shared alert channel; a channel's sound cannot be
-        // changed after creation, so the alerts now have a channel each.
-        manager.deleteNotificationChannel(LEGACY_CHANNEL_PHASE_END)
-        manager.createNotificationChannel(
-            alertChannel(
-                id = CHANNEL_FOCUS_END,
-                nameRes = R.string.channel_focus_end_name,
-                descriptionRes = R.string.channel_focus_end_description,
-                soundRes = R.raw.focus_done,
-            ),
-        )
-        manager.createNotificationChannel(
-            alertChannel(
-                id = CHANNEL_BREAK_END,
-                nameRes = R.string.channel_break_end_name,
-                descriptionRes = R.string.channel_break_end_description,
-                soundRes = R.raw.break_over,
-            ),
-        )
-        // Used when the user recorded their own clip: the app plays it itself (a
-        // channel cannot play a file from private storage), so the notification
-        // only vibrates.
+        // Earlier builds put the spoken clips on the channels themselves. A channel's
+        // sound cannot change after creation and cannot follow Bluetooth, so the app
+        // plays the clips and these channels are gone.
+        for (old in listOf("phase_end", "focus_end", "break_end")) manager.deleteNotificationChannel(old)
         manager.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_QUIET_END,
@@ -75,23 +55,19 @@ class TimerNotifier(
                 setSound(null, null)
             },
         )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_SILENT_END,
+                context.getString(R.string.channel_silent_end_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.channel_silent_end_description)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(false)
+                setSound(null, null)
+            },
+        )
     }
-
-    private fun alertChannel(id: String, nameRes: Int, descriptionRes: Int, soundRes: Int) =
-        NotificationChannel(id, context.getString(nameRes), NotificationManager.IMPORTANCE_HIGH).apply {
-            description = context.getString(descriptionRes)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            enableVibration(true)
-            // Played as an alarm so that Do Not Disturb's "alarms" exception lets it
-            // through: a focus session often runs with Do Not Disturb on.
-            setSound(
-                Uri.parse("android.resource://${context.packageName}/$soundRes"),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
-        }
 
     /** Re-posts from the current state, e.g. right after notification permission is granted. */
     fun refresh() = update(repository.state.value)
@@ -156,11 +132,8 @@ class TimerNotifier(
 
         val start = action(notice.actionLabel, TimerActionReceiver.ACTION_START, REQUEST_START)
 
-        val channel = when {
-            clips.has(alertSlotFor(completed)) -> CHANNEL_QUIET_END
-            completed == Phase.FOCUS -> CHANNEL_FOCUS_END
-            else -> CHANNEL_BREAK_END
-        }
+        // The sound is played by the app (see PomodoroApp); the channel only decides vibration.
+        val channel = if (settings.isAlertEnabled(alertSlotFor(completed))) CHANNEL_QUIET_END else CHANNEL_SILENT_END
         val alert = Notification.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_timer)
             .setColor(accent(state.phase))
@@ -205,10 +178,8 @@ class TimerNotifier(
 
     private companion object {
         const val CHANNEL_TIMER = "timer"
-        const val CHANNEL_FOCUS_END = "focus_end"
-        const val CHANNEL_BREAK_END = "break_end"
         const val CHANNEL_QUIET_END = "quiet_end"
-        const val LEGACY_CHANNEL_PHASE_END = "phase_end"
+        const val CHANNEL_SILENT_END = "silent_end"
         const val ID_ONGOING = 1
         const val ID_PHASE_END = 2
         const val REQUEST_OPEN_APP = 1

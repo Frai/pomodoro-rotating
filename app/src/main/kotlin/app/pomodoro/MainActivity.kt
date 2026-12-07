@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         onPlay = { clips.play(it) },
         onStopPlayback = { clips.stopPlayback() },
         onDelete = { clips.delete(it) },
+        onEnabledChange = { slot, enabled -> clips.setEnabled(slot, enabled) },
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {

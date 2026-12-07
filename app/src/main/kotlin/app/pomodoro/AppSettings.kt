@@ -1,6 +1,7 @@
 package app.pomodoro
 
 import android.content.Context
+import app.pomodoro.core.AlertSlot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,6 +19,15 @@ class AppSettings(context: Context) {
         prefs.edit().putBoolean(KEY_AUTO_AMBIENT, enabled).apply()
         _autoAmbient.value = enabled
     }
+
+    /** Each alert can be switched off; off means the notification still appears, silently. */
+    fun isAlertEnabled(slot: AlertSlot): Boolean = prefs.getBoolean(alertKey(slot), true)
+
+    fun setAlertEnabled(slot: AlertSlot, enabled: Boolean) {
+        prefs.edit().putBoolean(alertKey(slot), enabled).apply()
+    }
+
+    private fun alertKey(slot: AlertSlot) = "alert_enabled_${slot.name.lowercase()}"
 
     private companion object {
         const val KEY_AUTO_AMBIENT = "auto_ambient"

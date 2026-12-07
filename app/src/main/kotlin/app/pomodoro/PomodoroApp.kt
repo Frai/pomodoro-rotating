@@ -12,8 +12,8 @@ class PomodoroApp : Application() {
     val repository: TimerRepository by lazy { TimerRepository(this) }
     val settings: AppSettings by lazy { AppSettings(this) }
     val clipStore: ClipStore by lazy { ClipStore(this) }
-    val clips: ClipController by lazy { ClipController(this, clipStore) }
-    val notifier: TimerNotifier by lazy { TimerNotifier(this, repository, clipStore) }
+    val clips: ClipController by lazy { ClipController(this, clipStore, settings) }
+    val notifier: TimerNotifier by lazy { TimerNotifier(this, repository, settings) }
     private val alarm: PhaseAlarm by lazy { PhaseAlarm(this, repository) }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -31,9 +31,9 @@ class PomodoroApp : Application() {
         appScope.launch {
             repository.completions.collect { completed ->
                 notifier.postPhaseEnd(completed, repository.state.value)
-                // The user's own recording, if they made one; otherwise the channel speaks.
+                // The user's recording if they made one, else the bundled clip; nothing if switched off.
                 val slot = alertSlotFor(completed)
-                if (clips.has(slot)) clips.play(slot)
+                if (settings.isAlertEnabled(slot)) clips.play(slot)
             }
         }
         // Both listeners are running now, so a phase that ended while the process

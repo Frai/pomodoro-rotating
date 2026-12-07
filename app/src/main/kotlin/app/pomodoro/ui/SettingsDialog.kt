@@ -53,6 +53,7 @@ class ClipActions(
     val onPlay: (AlertSlot) -> Unit,
     val onStopPlayback: () -> Unit,
     val onDelete: (AlertSlot) -> Unit,
+    val onEnabledChange: (AlertSlot, Boolean) -> Unit,
 )
 
 /**
@@ -158,7 +159,7 @@ fun SettingsDialog(
             ClipRow("When focus ends", AlertSlot.FOCUS_END, clips, clipActions, accent)
             ClipRow("When a break ends", AlertSlot.BREAK_END, clips, clipActions, accent)
             BasicText(
-                clips.problem ?: "Up to 8 seconds, played as an alarm. Stays on this phone.",
+                clips.problem ?: "Recordings are up to 8 seconds and stay on this phone. Plays through Bluetooth when connected, else the phone speaker.",
                 style = TextStyle(color = Palette.Muted, fontSize = 12.sp),
             )
 
@@ -191,53 +192,70 @@ private fun ToggleRow(label: String, hint: String, checked: Boolean, accent: Col
             BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 15.sp))
             BasicText(hint, style = TextStyle(color = Palette.Muted, fontSize = 12.sp))
         }
+        SwitchPill(checked, accent)
+    }
+}
+
+@Composable
+private fun SwitchPill(checked: Boolean, accent: Color) {
+    Box(
+        Modifier
+            .width(52.dp)
+            .height(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(if (checked) accent else Palette.ButtonFill),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
         Box(
             Modifier
-                .width(52.dp)
-                .height(30.dp)
-                .clip(RoundedCornerShape(15.dp))
-                .background(if (checked) accent else Palette.ButtonFill),
-            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(
-                Modifier
-                    .padding(3.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(if (checked) Palette.OnAccent else Palette.Muted),
-            )
-        }
+                .padding(3.dp)
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(if (checked) Palette.OnAccent else Palette.Muted),
+        )
     }
 }
 
 @Composable
 private fun ClipRow(label: String, slot: AlertSlot, clips: ClipState, actions: ClipActions, accent: Color) {
+    val enabled = slot !in clips.muted
     val recordingThis = clips.recording == slot
     val busyElsewhere = clips.recording != null && !recordingThis
     val saved = slot in clips.saved
     val status = when {
+        !enabled -> "Off"
         recordingThis -> "Recording..."
         saved -> "Your recording"
         else -> "Spoken default"
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 15.sp))
-            BasicText(status, style = TextStyle(color = if (recordingThis) accent else Palette.Muted, fontSize = 13.sp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (recordingThis) {
-                ActionPill("Stop", true, actions.onStopRecording)
-            } else {
-                ActionPill("Record", !busyElsewhere) { actions.onRecord(slot) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = enabled, role = Role.Switch) { actions.onEnabledChange(slot, it) },
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                BasicText(label, style = TextStyle(color = Palette.Text, fontSize = 15.sp))
+                BasicText(status, style = TextStyle(color = if (recordingThis) accent else Palette.Muted, fontSize = 13.sp))
             }
-            if (saved && !recordingThis) {
-                if (clips.playing == slot) {
-                    ActionPill("Stop", true, actions.onStopPlayback)
+            SwitchPill(enabled, accent)
+        }
+        if (enabled) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (recordingThis) {
+                    ActionPill("Stop", true, actions.onStopRecording)
                 } else {
-                    ActionPill("Play", !busyElsewhere) { actions.onPlay(slot) }
+                    ActionPill("Record", !busyElsewhere) { actions.onRecord(slot) }
+                    if (clips.playing == slot) {
+                        ActionPill("Stop", true, actions.onStopPlayback)
+                    } else {
+                        ActionPill("Play", !busyElsewhere) { actions.onPlay(slot) }
+                    }
+                    if (saved) ActionPill("Use default", !busyElsewhere) { actions.onDelete(slot) }
                 }
-                ActionPill("Use default", !busyElsewhere) { actions.onDelete(slot) }
             }
         }
     }

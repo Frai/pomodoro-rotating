@@ -17,13 +17,16 @@ for n in focus_done break_over; do
 done
 ```
 
-## Why two notification channels
+## Who plays the sound
 
-Android fixes a notification channel's sound when the channel is created, and
-the user can change it later in system settings. A channel cannot play a
-different sound per notification, so "focus ended" and "break ended" each have
-their own channel (`focus_end`, `break_end`). If a sound needs to change in a
-new app version, use a new channel id.
+The app plays the alert itself (the user's recording if there is one, else the
+bundled clip), not the notification channel. Reasons:
 
-The alerts play on the alarm stream so that Do Not Disturb's "alarms"
-exception lets them through.
+- A channel's sound is fixed at creation, cannot be a file in private storage,
+  and Android keeps alarm-stream sounds on the phone speaker.
+- With a Bluetooth speaker or headset connected the clip plays as media, routed
+  to the Bluetooth device. Without one it plays as an alarm on the phone speaker,
+  so Do Not Disturb's "alarms" exception lets it through.
+
+The alert notification still appears (channel `quiet_end`, vibrates). When a
+user switches an alert off it posts on `silent_end` and no clip plays.
